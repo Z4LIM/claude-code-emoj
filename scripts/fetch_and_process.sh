@@ -47,13 +47,11 @@ for f in "$RAW_DIR"/*; do
   SCALE_FILTER="scale=trunc(min(240/iw\,240/ih)*iw/2)*2:trunc(min(240/iw\,240/ih)*ih/2)*2"
   PAD_FILTER=",pad=240:240:(240-iw)/2:(240-ih)/2:color=0x00000000"
 
-  # First produce a webp (animated if source is animated)
-  ffmpeg -y -hide_banner -loglevel error -i "$f" -filter_complex "${SCALE_FILTER}${PAD_FILTER}" -loop 0 -an "$out_webp" || echo "ffmpeg webp convert failed for $f"
+  # produce animated webp using libwebp_anim encoder
+  ffmpeg -y -hide_banner -loglevel error -i "$f" -c:v libwebp_anim -filter_complex "${SCALE_FILTER}${PAD_FILTER}" -loop 0 -an "$out_webp" || echo "ffmpeg webp convert failed for $f"
 
-  # Then produce gif from webp to ensure consistent frame handling
-  if [ -f "$out_webp" ]; then
-    ffmpeg -y -hide_banner -loglevel error -i "$out_webp" -loop 0 "$out_gif" || echo "ffmpeg gif convert failed for $out_webp"
-  fi
+  # produce gif directly from source (palettegen + paletteuse)
+  ffmpeg -y -hide_banner -loglevel error -i "$f" -filter_complex "${SCALE_FILTER}${PAD_FILTER},split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" -loop 0 "$out_gif" || echo "ffmpeg gif convert failed for $f"
 
   # Preserve original as backup in static dir
   cp -f "$f" "$STATIC_DIR/$base"
@@ -101,7 +99,7 @@ done < "$SRC_FILE"
 # Zip results
 ZIPNAME="$ZIP_DIR/claude-stickers-$(date +%Y%m%d).zip"
 mkdir -p "$ZIP_DIR"
-zip -r -q "$ZIPNAME" "$OUT_DIR" "$STATIC_DIR" "$MANIFEST" || echo "zip creation failed"
+pwsh -Command "Compress-Archive -Path '$OUT_DIR', '$STATIC_DIR', '$MANIFEST' -DestinationPath '$ZIPNAME' -Force" || echo "zip creation failed"
 
 echo "Packaged assets into $ZIPNAME"
 
